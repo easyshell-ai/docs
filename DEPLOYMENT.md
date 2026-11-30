@@ -25,7 +25,7 @@ pnpm --version
 ### 1. 克隆仓库
 
 ```bash
-git clone https://github.com/easyshell-ai/easyshell-docs.git
+git clone https://github.com/easyshell-ai/docs.git
 cd easyshell-docs
 ```
 
