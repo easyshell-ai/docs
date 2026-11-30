@@ -27,7 +27,7 @@ export default defineConfig({
         { icon: "github", label: "GitHub", href: "https://github.com/easyshell-ai/easyshell" },
       ],
       editLink: {
-        baseUrl: "https://github.com/easyshell-ai/easyshell-docs/edit/main/",
+        baseUrl: "https://github.com/easyshell-ai/docs/edit/main/",
       },
       lastUpdated: true,
       expressiveCode: {
@@ -58,10 +58,12 @@ export default defineConfig({
           translations: { "zh-CN": "使用指南" },
           items: [
             "guides/host-management",
+            "guides/host-security",
             "guides/script-execution",
             "guides/ai-assistant",
             "guides/cluster",
             "guides/web-terminal",
+            "guides/workflow",
           ],
         },
         {

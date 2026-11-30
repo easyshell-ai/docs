@@ -102,9 +102,9 @@ For production, serve the built files with Nginx. See the [Production Deployment
 
 ## Verify Installation
 
-1. Open `http://localhost:18880` (Docker) or your configured URL
-2. Login with `easyshell` / `easyshell@changeme`
-3. Check the system status page for service connectivity
+1. Open `http://localhost:18880/setup` (Docker) or your configured URL
+2. Enter the deployment setup token configured through `EASHELL_SETUP_TOKEN`
+3. Create the first account, sign in, and check service connectivity
 
 <Aside type="tip">
   Run the server with `--spring.profiles.active=dev` for development mode, which enables verbose logging and Hibernate DDL auto-update.

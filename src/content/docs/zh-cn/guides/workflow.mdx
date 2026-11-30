@@ -1,0 +1,339 @@
+---
+title: Workflow 从 0 到 1
+description: 构建你的第一个 EasyShell 工作流：起栈、编排三节点 DAG、节点间传参，并观察它运行。
+sidebar:
+  order: 6
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+工作流引擎把一串运维步骤变成**可视化、带版本**的有向无环图（DAG）。本指南从一套运行中的栈
+开始，做到一个按实测值分支的三节点工作流 —— 文中的每条命令与每段 JSON 都来自真实 API。
+
+## 开始之前需要什么
+
+- 可访问的 EasyShell 服务端 `http://localhost:18080`（见 [Docker 部署](/installation/docker/)）
+- 至少一个在线 agent（`script-exec` 节点需要地方执行）
+- `operator` 及以上角色的账号（viewer 不能创建或触发）
+- 如果想试审批节点，另需一个 `admin` 账号
+
+<Aside type="note">
+  本指南所有端点都在 `/api/v1/workflow` 下，返回标准信封
+  `{ "code": 200, "message": "...", "data": ... }`。下文的路径、字段名与嵌套层级由服务端
+  契约测试锁定 —— 如果某个请求报形状错误，说明服务端版本与本指南已经不一致。
+</Aside>
+
+## 1. 起栈并取得令牌
+
+```bash
+curl -fsSL https://easyshell.ai/install.sh | bash
+```
+
+打开 `http://localhost:18880/setup`，输入私有 `easyshell_secrets` 卷中的设置令牌，创建第一个账号。EasyShell 没有默认账号或密码。然后使用该账号登录：
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:18080/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"<your-user>","password":"<your-password>"}' \
+  | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["accessToken"])')
+```
+
+后面每个调用都要带 `-H "Authorization: Bearer $TOKEN"`。
+
+## 2. 第一个三节点工作流
+
+示例测量磁盘使用率，只在超过触发时传入的阈值时告警。三个节点、两条边、一个分支：
+
+```jsonc
+{
+  "schemaVersion": 1,
+  "defaultOnUpstreamFailure": "skip",
+  "onRejection": "abort",
+  "variables": {
+    "threshold": { "type": "number", "required": true, "default": 90 }
+  },
+  "nodes": [
+    {
+      "key": "check",
+      "type": "script-exec",
+      "name": "检查磁盘使用率",
+      "position": { "x": 0, "y": 0 },
+      "config": {
+        "script": "printf '{\"pcent\":%s}\\n' \"$(df --output=pcent / | tail -n +2 | tr -d ' %')\"",
+        "parameters": {},
+        "targets": { "mode": "tag", "tagIds": [1] },
+        "timeoutSeconds": 60
+      },
+      "outputVar": "disk"
+    },
+    {
+      "key": "gate",
+      "type": "condition",
+      "name": "使用率超过阈值？",
+      "position": { "x": 320, "y": 0 },
+      "config": {
+        "expression": "nodes.disk.output.pcent > run.input.threshold"
+      }
+    },
+    {
+      "key": "warn",
+      "type": "notify",
+      "name": "通知渠道",
+      "position": { "x": 640, "y": 0 },
+      "config": {
+        "channels": ["telegram"],
+        "messageTemplate": "磁盘使用率过高：{{USAGE}}%（阈值 {{THRESHOLD}}%）",
+        "parameters": {
+          "USAGE": "${nodes.disk.output.pcent}",
+          "THRESHOLD": "${run.input.threshold}"
+        },
+        "level": "warning"
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e1", "from": "check", "to": "gate" },
+    { "id": "e2", "from": "gate", "to": "warn", "condition": "nodes.gate.output.result == true" }
+  ]
+}
+```
+
+有四件事值得注意，因为它们正是最容易踩错的地方：
+
+- **`script-exec` 节点的 output 就是脚本打印的内容 —— 能解析成 JSON 就按 JSON，
+  否则按纯文本。** 所以上面的脚本打印了一个 JSON 对象，`nodes.disk.output.pcent`
+  才解析得出来。如果你的脚本打印纯文本，下游只能整体引用（`nodes.check.output`），
+  取不到里面的字段。
+- **节点自身不决定分支。** `gate` 只把结果写进 `output.result`，真正决定是否通行的是
+  `e2` 上的**边条件**。condition 节点有 `true` / `false` 两个出口把手，只有 true 分支的边
+  可以带 condition —— false 分支边带 condition 是发布期错误。
+- **`{{NAME}}` 槽位与 `${path}` 表达式是两回事。** 脚本槽位写作 `{{大写下划线}}`，且必须
+  出现在该节点的 `parameters` 里；`parameters` 的值本身可以是 `${...}` 表达式，由服务端
+  **先求值再渲染**。脚本正文从不被扫描 `${}` —— 你自己 shell 里的 `${HOME}` 不会被动。
+- **`nodeKey` 必须匹配 `^[a-z][a-z0-9_]{0,63}$`**，且不得与任何 `outputVar` 同名。
+
+### 创建、保存草稿、发布
+
+```bash
+# 1. 创建工作流（返回工作流行，status = "draft"）
+WF=$(curl -s -X POST http://localhost:18080/api/v1/workflow \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"name":"磁盘看门狗","category":"ops","visibility":"private"}' \
+  | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["id"])')
+
+# 2. 保存草稿。baseVersion 是乐观锁令牌：首次传 0，之后传上次保存返回的值。
+curl -s -X PUT http://localhost:18080/api/v1/workflow/$WF/versions/draft \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d "{\"definition\":$(cat definition.json),\"baseVersion\":0,\"changelog\":\"首次草稿\"}"
+
+# 3. 校验 —— {valid, issues[], estimatedRisk, riskMatches}
+curl -s -X POST http://localhost:18080/api/v1/workflow/$WF/validate \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d "{\"definition\":$(cat definition.json)}"
+
+# 4. 发布。ERROR 返回 422 与同一份 issues[]；WARNING 不阻止发布。
+curl -s -X POST http://localhost:18080/api/v1/workflow/$WF/publish \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"changelog":"v1"}'
+```
+
+先把定义 JSON 写进文件（例如 `cat > definition.json <<'EOF' ... EOF`），再用
+`$(cat definition.json)` 引用，避免 shell 把引号弄乱。
+
+<Aside type="tip">
+  乐观锁令牌叫 **`baseVersion`**，不是 `version`。传 `version` 看着顺眼，但第二次保存
+  必然冲突。令牌过期时服务端返回 `409`，带 `VERSION_CONFLICT`、当前 `baseVersion` 与
+  三个选项：覆盖保存、另存副本、放弃并重载。**没有自动三方合并。**
+</Aside>
+
+### 触发运行
+
+```bash
+curl -s -X POST http://localhost:18080/api/v1/workflow/$WF/runs \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"input":{"threshold":85},"idempotencyKey":"disk-watchdog-2026-11-09"}'
+```
+
+幂等键在**请求体**里，不在请求头。同一用户用同一键、同一入参重放，会拿到最初那个
+run（HTTP 200）；同一键但**入参不同**则返回 `400 IDEMPOTENCY_CONFLICT`，而不是静默
+多跑一次。触发未发布的工作流返回 `409 NOT_PUBLISHED`。
+
+## 3. 节点之间如何传参
+
+### 读取一个值
+
+| 形式 | 含义 |
+|------|------|
+| `run.input.<name>` | 触发时提供的带类型入参（只读） |
+| `nodes.<key>.output.<path>` | 某节点的输出，用 JsonPath 解析 |
+| `<outputVar>` | 声明它的那个节点 `nodes.<key>.output` 的别名 |
+| `run.id` / `run.startedBy` / `run.triggerType` | 运行元信息（只读） |
+
+还有 `nodes.<key>.status` / `.durationMs` / `.attempt`，因此分支可以按上游耗时来判断。
+
+两条规则决定可见性。节点只能读其**拓扑祖先**的输出 —— 引用其他节点是发布期错误，
+你在运行前就会知道，而不是运行中。上游节点失败时，它的输出**不存在**（不是 `null`，
+也不是空串），下游行为随后由失败策略决定。
+
+### script-exec 节点能收到什么
+
+脚本插值是安全模型最吃紧的地方，因为沿边传来的值来自远程主机，天然不可信。四层防线按序执行：
+
+1. **值策略** —— 白名单字符集（字母、数字、组合记号加一组经审计的 ASCII 标点），上限
+   256 字符。空值、换行、控制字符一律拒绝。
+2. **引用渲染** —— `{{NAME}}` 渲染为**单引号包裹**的值，`$`、反引号、`${}`、反斜杠因此
+   全部失去含义。`{{NAME:raw}}` 渲染裸值，且必须列入 `rawParams`。
+3. **区间防线** —— 渲染后的脚本若在被替换值贡献的字符区间内出现 `$(`、反引号或 `${`，
+   一律拒绝。raw 值还额外禁止命令结构字符（`; | & < > ( ) ' " \ # ~ ! $`）、禁止以
+   `-` 开头。
+4. **风险门禁** —— 渲染后的脚本与其他脚本一样，在派发咽喉处过风险引擎。
+
+任何**看起来像槽位但不符合契约**的写法（`{{msg}}`、`{{MSG-X}}`）一律拒绝 —— 否则旧的
+宽松替换会在上述几层之后又跑一次，把它们全部抹掉。
+
+```jsonc
+// parameters 的值可以是表达式，由服务端在渲染前求值
+"parameters": {
+  "TARGET_DIR": "${nodes.check.output.top_dir}",
+  "DAYS": "7"
+}
+```
+
+<Aside type="caution">
+  **含 shell 结构字符（`; & | < > ( ) $ { }`）的值在 1.2.0 没有传递路径。** 这是刻意的
+  产品限制，不是疏漏：改写脚本结构，或者把结构化数据作为 JSON 输出、再用 JsonPath 读回。
+  传 glob（例如 `*.log`）正是 `{{PATTERN:raw}}` 的正当用途 —— 而声明 raw 会强制该节点的
+  `riskPolicy` 至少为 `allow_medium`。
+</Aside>
+
+### 类型与大小
+
+运行入参与变量类型为 `string` / `number` / `boolean` / `json`。number 不允许 NaN 与
+Infinity；boolean 严格 `true`/`false`，不接受字符串 `"true"`。只有两处显式转换，且都已
+声明：数值字符串与数字比较时按数值比；number/boolean 渲染进模板时变成其字符串形式。
+
+单个标量值上限 **8192 UTF-8 字节**。超出则存为头尾 preview，带 `truncated: true` 与节点
+warning —— 指纹仍按完整内容计算。为大输出建独立的 artifact 表是规划项，尚未实现。
+
+## 4. 失败策略
+
+每条边、每个节点以及 definition 自身都可以声明上游失败时下游怎么办：
+
+| 策略 | 对下游节点的效果 | 对 run 的影响 |
+|------|------------------|---------------|
+| `abort` | 与全部未开始节点一起被取消 | run 终态 `failed` |
+| `skip`（默认） | 标记 `skipped`；其下游再按各自策略判断 | 无影响 |
+| `partial` | 照常执行，失败上游的 output 视为不存在 | 无影响 |
+
+解析顺序为**边 → 节点 → definition → 硬默认 `skip`**。多条入边不一致时**取最严格**
+（`abort > skip > partial`）。无法识别的策略按 `abort` 处理 —— 失败方向是闭合的，永远
+不会是放开的。
+
+## 5. 审批节点与人机协同
+
+`approval` 节点挂起 run 时**不占线程**。数据库里的审批行是唯一事实源；决策到达时引擎
+唤醒 run（同 JVM 事件 + 10 秒扫描兜底），且不依赖发起 run 的浏览器保持连接。因此一次运行
+可以跨服务重启保持 `waiting`，并在数天后由另一台机器上的管理员批准。
+
+```jsonc
+{
+  "key": "approve",
+  "type": "approval",
+  "name": "确认清理",
+  "position": { "x": 640, "y": 0 },
+  "config": {
+    "title": "清理 7 天前的日志",
+    "approverRole": "ADMIN",
+    "timeoutSec": 3600,
+    "onTimeout": "reject",
+    "requireComment": true,
+    "detailTemplate": "主机数：{{HOSTS}}  最高：{{PCT}}%"
+  }
+}
+```
+
+- `approverRole` 取 `ADMIN` 或 `SUPER_ADMIN`；只有这些角色能在
+  `GET /approvals/pending` 看到它并做出决策。
+- `onTimeout` 取 `approve` / `reject`（默认）/ `fail`。
+- `mode: "human-confirm"` 是同一节点的轻量变体 —— 同一张审批行、同一套状态机，只是默认值不同。
+
+用管理员令牌决策：
+
+```bash
+curl -s -X POST http://localhost:18080/api/v1/workflow/approvals/$APPROVAL_ID/decision \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"decision":"approved","comment":"已核对清单"}'
+```
+
+该节点的输出是 `{decision, comment, decidedBy}`，因此下游边可以用
+`nodes.approve.output.decision == 'approved'` 做门控。驳回会使节点失败；run 其余部分怎么走，
+由 definition 级的 `onRejection` 决定（默认 `abort`，也可 `continue`）。
+
+### 为什么高风险脚本需要一个审批祖先
+
+风险门禁就是所有脚本共同经过的那个咽喉，而绕过非 LOW 评级的唯一合法路径，是这个
+`script-exec` 的**拓扑祖先**上的人工审批。没有 `approval` 节点的工作流，在任何
+`riskPolicy` 下都无法派发 HIGH 脚本。这正是它可以交给值班轮换使用的原因：需要第二双眼睛
+的是**图本身**，而不是某个习惯。
+
+### 「取消」到底意味着什么
+
+agent 没有取消消息，所以已下发的作业会在主机侧继续跑完，其结果被丢弃。
+`POST /runs/{runId}/cancel` 的含义是**「我不等了」**，不是「它停了」—— 控制台原样说明
+这一点，而不是把它藏进 tooltip；审计记录包含被取消时在飞节点的 task id 清单。
+
+## 6. 观察一次运行
+
+```bash
+# 运行详情：{run, nodeRuns[]} —— input / output / variables 都是解析后的对象
+curl -s http://localhost:18080/api/v1/workflow/runs/$RUN_ID \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+`nodeRuns` 每次 attempt 一行：`nodeKey`、`nodeType`、`attempt`、`status`、`input`、
+`output`、`errorMessage`、`warningMessage`、`taskId` 与时间戳。`run.variables` 是波末快照。
+
+要实时更新，用 WebSocket 订阅 `/ws/workflow/run/{runId}`（令牌走
+`Sec-WebSocket-Protocol` 头，或作为查询参数）。握手时会校验 run 归属 —— 属主或管理员；
+run 不存在或查询异常一律拒绝，不会泄露某个 run 是否存在。每个节点的脚本输出仍走任务日志
+通道 `/ws/task/log/{taskId}`，这就是每个 `script-exec` 节点运行都带 `taskId` 的原因。
+
+你会看到的状态：节点为 `pending`、`running`、`succeeded`、`failed`、`skipped`、
+`cancelled`、`timeout`，以及审批挂起时的 `waiting`；运行为 `pending`、`queued`、
+`running`、`waiting`、`succeeded`、`failed`、`cancelled`、`timeout`、`interrupted`。
+
+<Aside type="note">
+  run 处于 `running` 时重启服务，会被标记为 `failed (reason=restart_interrupted)` ——
+  已下发的作业继续在主机侧执行，其结果被丢弃。因审批而 `waiting` 的 run 能跨重启存活，
+  之后仍可被完成。续跑 interrupted 的 run 是规划项，尚未实现。
+</Aside>
+
+## 7. 常见问题
+
+**第二次保存草稿总是 409。**
+你在服务端期望 `baseVersion` 的地方传了 `version`。从上次保存的响应里读令牌，传那个值。
+
+**`PARAM_SLOT_MALFORMED`，但我没写过那个槽位。**
+脚本里任何不符合 `^[A-Z][A-Z0-9_]*$` 的 `{{...}}` 都会被拒绝，所以 heredoc 或 awk 程序里
+出现字面量 `{{something}}` 就会触发。在 shell 里转义（`'{{'`），或者干脆不用花括号拼字符串。
+
+**`PARAM_UNSAFE`，但这个值看着毫无问题。**
+白名单刻意很窄：不含 `;`、`|`、`&`、`<`、`>`、`(`、`)`、`$`、`{`、`}`、反斜杠，长度不超
+256 字符，不含换行。路径、版本号、主机名、IP、端口、百分比、中文以及带撇号的文本都能通过。
+
+**`notify` 节点成功了，但什么都没收到。**
+节点输出按渠道记录 `delivered` 与 `failed`。机器人渠道缺失或配错会出现在 `failed` 里，
+但不会让节点失败 —— 先查渠道配置。
+
+**派发时报 `WORKFLOW_RISK_BLOCKED`（449）。**
+渲染后的脚本评级高于 LOW，且没有已批准的 `approval` 祖先。要么降低脚本风险，要么对
+MEDIUM 脚本设 `riskPolicy: "allow_medium"`，要么在上游加一个审批节点。BANNED 命令除人工
+审批外不可豁免。
+
+**可以让两个服务端实例共用一个数据库吗？**
+不安全。引擎按单执行者编写：run 会记录启动它的实例，且没有跨实例锁。请只跑一个服务端。
+
+**某个功能在哪里？**
+cron 与 webhook 触发器、`parallel` / `ai-analyze` / `http-request` 节点、dry-run、
+replay、模板市场、artifact 存储、secret 注入、重启续跑、fan-in 变量合并都在路线图上，
+1.2.0 均未实现。完整 API 面见 [服务端 API](/api-reference/server-api/)。

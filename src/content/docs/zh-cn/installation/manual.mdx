@@ -102,9 +102,9 @@ npm run preview
 
 ## 验证安装
 
-1. 打开 `http://localhost:18880`（Docker）或配置的 URL
-2. 使用 `easyshell` / `easyshell@changeme` 登录
-3. 检查系统状态页面确认服务连接正常
+1. 打开 `http://localhost:18880/setup`（Docker）或配置的 URL
+2. 输入通过 `EASHELL_SETUP_TOKEN` 配置的部署设置令牌
+3. 创建第一个账号并登录，检查服务连接状态
 
 <Aside type="tip">
   使用 `--spring.profiles.active=dev` 启动 Server 以启用开发模式，开发模式会启用详细日志和 Hibernate DDL 自动更新。

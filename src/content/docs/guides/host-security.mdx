@@ -1,0 +1,68 @@
+---
+title: Host Security
+description: Work with the host risk register, evidence, disposition history and remediation plans.
+sidebar:
+  order: 2
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Host security is a first-class workspace in EasyShell. Every finding is tied to a host identity and generation, and keeps the evidence behind the conclusion.
+
+## Risk register
+
+Open **Host security → Risks** to see unresolved and resolved findings. Each row carries:
+
+- severity and disposition;
+- the target host, IP and generation;
+- the last time evidence was observed;
+- the finding type and confidence.
+
+<p align="center">
+  <img src="/images/security-finding.png" alt="EasyShell risk detail with host target, AI assessment and remediation plan" width="92%" />
+</p>
+
+## Risk detail
+
+Select a finding to open the risk drawer. The top section keeps the target host and generation attached to the finding. Below it:
+
+- **AI assessment & basis** — severity rationale, observed issue, and attack scenario.
+- **Verification & remediation** — generate a verification or remediation script for review; execution still passes through the platform risk gate.
+- **Evidence & observations** — the command output and verification conclusion that support the finding.
+- **Disposition & state history** — who acknowledged, reopened, accepted or resolved the risk.
+- **External references** — standards and vendor guidance.
+
+<p align="center">
+  <img src="/images/security-finding-evidence.png" alt="EasyShell risk evidence with command output, observations and disposition history" width="92%" />
+</p>
+
+## Evidence model
+
+EasyShell keeps minimal, reviewable evidence rather than full raw logs. A verification observation records:
+
+- the source (`AI`, `VERIFY`, `USER` or `SYSTEM`);
+- the related scan or task;
+- the verification result (`issue present`, `not reproduced`, or `inconclusive`);
+- a bounded command-output summary.
+
+<Aside type="tip">
+Evidence is attached to the host generation that produced it. If a host is rebuilt with a new identity, old findings do not silently validate the new host.
+</Aside>
+
+## Disposition
+
+Use the disposition actions to record the human decision:
+
+| Action | Meaning |
+|---|---|
+| **Resolved** | Fixed manually; no verification script was run. |
+| **Acknowledged** | Accepted for work; not yet fixed. |
+| **Accepted** | Risk accepted until a stated date. |
+| **False positive** | The finding is not a real issue. |
+| **Reopened** | A previously closed finding needs another look. |
+
+Every transition is written to the state history and the audit trail.
+
+## AI boundaries
+
+AI can investigate, summarize evidence, and prepare verification or remediation scripts for review. It cannot silently execute a remediation. Script execution, approval and audit remain the same paths used by every other task.

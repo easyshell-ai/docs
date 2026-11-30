@@ -10,17 +10,14 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 ## Authentication
 
-### Default Credentials
+### First Account Setup
 
-EasyShell ships with a default admin account:
+EasyShell 2.0 does **not** ship a default account or default password. On first boot, open `/setup` and enter the deployment setup token, then create the first account.
 
-| Field | Value |
-|-------|-------|
-| Username | `admin` |
-| Password | `admin123` |
+The setup token is generated inside the private `easyshell_secrets` volume and passed to the server through private configuration. It is never printed in logs.
 
 <Aside type="danger">
-  Change the default password immediately after first login. Navigate to **System Settings → User Management → Edit admin user** to set a strong password.
+  Do not paste the setup token into chat, screenshots, shell history, or shared logs. After setup, the token is no longer required for normal sign-in.
 </Aside>
 
 ### JWT Configuration

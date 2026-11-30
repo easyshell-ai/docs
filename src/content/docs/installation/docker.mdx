@@ -27,15 +27,12 @@ docker compose version
 ## Quick Deploy
 
 ```bash
-git clone https://github.com/easyshell-ai/easyshell.git
-cd easyshell
-cp .env.example .env      # Edit if needed
-docker compose up -d
+curl -fsSL https://easyshell.ai/install.sh | bash
 ```
 
-No local build required — pre-built images are pulled automatically from [Docker Hub](https://hub.docker.com/u/laolupaojiao).
+The official installer prepares Docker when needed, downloads the verified 2.0 release bundle, creates the private secrets volume, and starts the stack in `~/easyshell`. No local build is required.
 
-Open `http://localhost:18880` → login with `easyshell` / `easyshell@changeme`.
+Open `http://localhost:18880/setup`, enter the setup token from the private secrets volume, and create the first account. There is no default account or password.
 
 ## Service Architecture
 
@@ -55,35 +52,24 @@ Service dependencies: `web → server → mysql + redis`. Docker Compose uses he
 `.env.example` contains all configurable options. Copy it to `.env` and modify:
 
 ```bash
-# MySQL
-MYSQL_PASSWORD=18923ce29fdab04e
+# MySQL / Redis
 MYSQL_DATABASE=easyshell
 MYSQL_PORT=13306
-
-# Redis
 REDIS_PORT=16379
 
-# Server
+# Server / Web
 SERVER_PORT=18080
-JAVA_OPTS=-Xms256m -Xmx512m
-
-# Agent connection URL (change to your server's external IP when deploying agents)
-# PROVISION_SERVER_URL=http://your-server-ip:18080
-
-# Web
 WEB_PORT=18880
 
-# Security (MUST change in production!)
-# JWT_SECRET=your-production-jwt-secret-key-must-be-at-least-64-characters-long-change-me
-# ENCRYPTION_KEY=your-production-aes256-key!!
+# Agent callback URL (set this to a reachable web address before adding agents)
+# PROVISION_SERVER_URL=https://shell.example.com
 
-# Docker image source (default: Docker Hub; uncomment to use GHCR)
-# EASYSHELL_SERVER_IMAGE=ghcr.io/easyshell-ai/easyshell/easyshell-server:latest
-# EASYSHELL_WEB_IMAGE=ghcr.io/easyshell-ai/easyshell/easyshell-web:latest
+# Secrets are generated into the private easyshell_secrets volume by the installer.
+# Do not commit .env or reuse example secrets from documentation.
 ```
 
 <Aside type="caution">
-  Never commit `.env` files to version control. Always change `MYSQL_PASSWORD`, `JWT_SECRET`, and `ENCRYPTION_KEY` for production.
+  Never commit `.env` files to version control. The 2.0 installer generates database, JWT and encryption secrets into the private `easyshell_secrets` volume; do not replace them with documentation examples.
 </Aside>
 
 ## Verify Services
@@ -112,10 +98,10 @@ This builds images locally using `Dockerfile.server` and `Dockerfile.web` instea
 
 Required configuration for production deployments:
 
-1. **Change all default passwords** — `MYSQL_PASSWORD`, `JWT_SECRET`, `ENCRYPTION_KEY`
-2. **Set `PROVISION_SERVER_URL`** — change to your server's externally reachable address
-3. **Restrict port exposure** — MySQL (`13306`) and Redis (`16379`) ports are for debugging only; restrict via firewall or remove port mappings in production
-4. **Configure reverse proxy** — use Nginx for TLS termination. See [Production Deployment](/installation/production/)
+1. **Keep generated secrets private** — the installer creates them in the `easyshell_secrets` volume; never paste them into logs or screenshots.
+2. **Set `PROVISION_SERVER_URL`** — change to your server's externally reachable address.
+3. **Restrict port exposure** — bind MySQL, Redis and the backend port to loopback; expose only the web/TLS endpoint.
+4. **Configure reverse proxy** — use Nginx for TLS termination. See [Production Deployment](/installation/production/).
 
 ### Resource Limits
 

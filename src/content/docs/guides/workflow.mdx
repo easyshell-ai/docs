@@ -1,0 +1,399 @@
+---
+title: Workflow from 0 to 1
+description: "Build your first EasyShell workflow: bring the stack up, compose a three-node DAG, pass values between nodes, and watch it run."
+sidebar:
+  order: 6
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+The Workflow Engine turns a sequence of operational steps into a visual, versioned
+directed acyclic graph (DAG). This guide takes you from a running stack to a
+three-node workflow that branches on a measured value — every command and JSON
+payload below is taken from the real API.
+
+## What you need before you start
+
+- EasyShell server reachable on `http://localhost:18080` (see [Docker](/installation/docker/))
+- At least one agent connected and online (a `script-exec` node needs somewhere to run)
+- An account with the `operator` role or above (viewers cannot create or trigger)
+- An `admin` account if you want to exercise the approval node
+
+<Aside type="note">
+  Every endpoint in this guide lives under `/api/v1/workflow` and returns the
+  standard envelope `{ "code": 200, "message": "...", "data": ... }`. Paths, field
+  names and nesting below are pinned by the server's contract test — if a request
+  in this guide fails with a shape error, the server version and this guide have
+  drifted apart.
+</Aside>
+
+## 1. Bring the stack up and get a token
+
+```bash
+curl -fsSL https://easyshell.ai/install.sh | bash
+```
+
+Open `http://localhost:18880/setup`, enter the setup token from the private
+`easyshell_secrets` volume, and create your first account. There is no default
+account or password. Then log in with that account:
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:18080/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"<your-user>","password":"<your-password>"}' \
+  | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["accessToken"])')
+```
+
+Keep `$TOKEN` around — every call below needs `-H "Authorization: Bearer $TOKEN"`.
+
+## 2. Your first three-node workflow
+
+The example measures disk usage, and only prints a warning when usage crosses a
+threshold you supply at trigger time. Three nodes, two edges, one branch:
+
+```jsonc
+{
+  "schemaVersion": 1,
+  "defaultOnUpstreamFailure": "skip",
+  "onRejection": "abort",
+  "variables": {
+    "threshold": { "type": "number", "required": true, "default": 90 }
+  },
+  "nodes": [
+    {
+      "key": "check",
+      "type": "script-exec",
+      "name": "Check disk usage",
+      "position": { "x": 0, "y": 0 },
+      "config": {
+        "script": "printf '{\"pcent\":%s}\\n' \"$(df --output=pcent / | tail -n +2 | tr -d ' %')\"",
+        "parameters": {},
+        "targets": { "mode": "tag", "tagIds": [1] },
+        "timeoutSeconds": 60
+      },
+      "outputVar": "disk"
+    },
+    {
+      "key": "gate",
+      "type": "condition",
+      "name": "Usage above threshold?",
+      "position": { "x": 320, "y": 0 },
+      "config": {
+        "expression": "nodes.disk.output.pcent > run.input.threshold"
+      }
+    },
+    {
+      "key": "warn",
+      "type": "notify",
+      "name": "Warn the channel",
+      "position": { "x": 640, "y": 0 },
+      "config": {
+        "channels": ["telegram"],
+        "messageTemplate": "Disk usage is high: {{USAGE}}% (threshold {{THRESHOLD}}%)",
+        "parameters": {
+          "USAGE": "${nodes.disk.output.pcent}",
+          "THRESHOLD": "${run.input.threshold}"
+        },
+        "level": "warning"
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e1", "from": "check", "to": "gate" },
+    { "id": "e2", "from": "gate", "to": "warn", "condition": "nodes.gate.output.result == true" }
+  ]
+}
+```
+
+Four things to notice, because they are the parts people get wrong:
+
+- **A `script-exec` node's output is whatever the script printed — parsed as JSON if
+  it parses, otherwise the raw text.** The script above therefore prints a JSON
+  object so that `nodes.disk.output.pcent` resolves. If your script prints plain
+  text, downstream nodes can only reference the whole output
+  (`nodes.check.output`), not fields inside it.
+- **The node decides nothing about branching.** `gate` only writes `output.result`;
+  the **edge condition** on `e2` is the sole gate. A `condition` node has two output
+  handles (`true` / `false`), and only the true-branch edge may carry a condition —
+  a condition on the false branch is a publish-time error.
+- **`{{NAME}}` slots are not the same as `${path}` expressions.** Script slots are
+  `{{UPPER_SNAKE}}` and must appear in that node's `parameters`; `parameters` values
+  may themselves be `${...}` expressions, which the server resolves *before*
+  rendering. The script body itself is never scanned for `${}` — your shell's own
+  `${HOME}` is left alone.
+- **`nodeKey` must match `^[a-z][a-z0-9_]{0,63}$`** and must not collide with any
+  `outputVar`.
+
+### Create, save the draft, publish
+
+```bash
+# 1. Create the workflow (returns the workflow row, status = "draft")
+WF=$(curl -s -X POST http://localhost:18080/api/v1/workflow \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"name":"Disk watchdog","category":"ops","visibility":"private"}' \
+  | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["id"])')
+
+# 2. Save the draft. baseVersion is the optimistic-lock token: 0 the first time,
+#    then whatever the previous save returned.
+curl -s -X PUT http://localhost:18080/api/v1/workflow/$WF/versions/draft \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d "{\"definition\":$(cat definition.json),\"baseVersion\":0,\"changelog\":\"first draft\"}"
+
+# 3. Validate — {valid, issues[], estimatedRisk, riskMatches}
+curl -s -X POST http://localhost:18080/api/v1/workflow/$WF/validate \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d "{\"definition\":$(cat definition.json)}"
+
+# 4. Publish. ERRORs return 422 with the same issues[] payload; WARNINGs publish.
+curl -s -X POST http://localhost:18080/api/v1/workflow/$WF/publish \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"changelog":"v1"}'
+```
+
+Save the definition JSON to a file first, e.g. `cat > definition.json <<'EOF' ... EOF`,
+and reference it as `$(cat definition.json)` so the shell does not mangle the quotes.
+
+<Aside type="tip">
+  The optimistic-lock token is called **`baseVersion`**, not `version`. Sending
+  `version` looks plausible and silently conflicts on the second save. When it does
+  go stale the server answers `409` with `VERSION_CONFLICT`, the current
+  `baseVersion`, and three options: overwrite, save a copy, or discard and reload.
+  There is no automatic three-way merge.
+</Aside>
+
+### Trigger it
+
+```bash
+curl -s -X POST http://localhost:18080/api/v1/workflow/$WF/runs \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"input":{"threshold":85},"idempotencyKey":"disk-watchdog-2026-11-09"}'
+```
+
+The idempotency key goes in the **body**, not a header. The same user replaying the
+same key with the same input gets the original run back (HTTP 200); the same key
+with *different* input is a `400 IDEMPOTENCY_CONFLICT` rather than a silent
+second run. Triggering an unpublished workflow is a `409 NOT_PUBLISHED`.
+
+## 3. Passing values between nodes
+
+### Reading a value
+
+Four reference forms are available, and only two of them are about reading output:
+
+| Form | Meaning |
+|------|---------|
+| `run.input.<name>` | The typed input you supplied at trigger time (read-only) |
+| `nodes.<key>.output.<path>` | A node's output, resolved with JsonPath |
+| `<outputVar>` | An alias for `nodes.<key>.output` of the node that declared it |
+| `run.id` / `run.startedBy` / `run.triggerType` | Run metadata (read-only) |
+
+There is also `nodes.<key>.status` / `.durationMs` / `.attempt`, so a branch can
+gate on how long an upstream took.
+
+Two rules govern visibility. A node can only read the output of its **topological
+ancestors** — referencing anything else is a publish-time error, so you find out
+before a run rather than during one. And when an upstream node fails, its output
+**does not exist** (it is not `null` and not an empty string); the downstream
+behaviour is then decided by the failure policy.
+
+### What a script-exec node can receive
+
+Script interpolation is the part with a real security model, because the values
+travelling along the edges come back from remote hosts and are therefore
+untrusted. Four independent layers run, in order:
+
+1. **Value policy** — a whitelist character set (letters, digits, marks plus an
+   audited set of ASCII punctuation), capped at 256 characters. Empty values,
+   newlines and control characters are refused outright.
+2. **Reference rendering** — `{{NAME}}` becomes a **single-quoted** value, so `$`,
+   backticks, `${}` and backslashes lose their meaning. `{{NAME:raw}}` renders the
+   bare value and must be listed in `rawParams`.
+3. **Segment guard** — the rendered script is refused if a substituted value
+   contains `$(`, a backtick or `${`. Raw values additionally may not contain
+   command-structure characters (`; | & < > ( ) ' " \ # ~ ! $`) or start with `-`.
+4. **The risk gate** — the rendered script is assessed at the dispatch chokepoint,
+   like any other script.
+
+A slot that merely *looks* like one (`{{msg}}`, `{{MSG-X}}`) is refused, because the
+looser legacy substitution would otherwise run after the layers above and undo
+them.
+
+```jsonc
+// A parameter expression, resolved server-side before rendering
+"parameters": {
+  "TARGET_DIR": "${nodes.check.output.top_dir}",
+  "DAYS": "7"
+}
+```
+
+<Aside type="caution">
+  **There is no way to pass a value containing shell structure characters**
+  (`; & | < > ( ) $ { }`) in 1.2.0. This is a deliberate product limit, not an
+  oversight: restructure the script, or send structured data as JSON output and
+  read it back with JsonPath. Passing a glob such as `*.log` is exactly what
+  `{{PATTERN:raw}}` is for — and declaring `raw` forces that node's `riskPolicy`
+  to at least `allow_medium`.
+</Aside>
+
+### Types and size
+
+Run inputs and variables are typed `string` / `number` / `boolean` / `json`. A
+number may not be NaN or Infinity; a boolean is strictly `true`/`false` and never
+the string `"true"`. There are exactly two implicit conversions, both declared:
+a numeric string compared against a number compares numerically, and a
+number/boolean rendered into a template becomes its string form.
+
+A single scalar value is capped at **8192 UTF-8 bytes**. Anything larger is stored
+as a head+tail preview with `truncated: true` and a warning on the node — the
+fingerprint is still computed over the complete content. A dedicated artifact
+table for large outputs is planned, not implemented.
+
+## 4. Failure policies
+
+Every edge, every node and the definition itself can declare what happens to a
+downstream node when an upstream one fails:
+
+| Policy | Effect on the downstream node | Effect on the run |
+|--------|------------------------------|-------------------|
+| `abort` | Cancelled, along with everything not yet started | Run ends `failed` |
+| `skip` (default) | Marked `skipped`; its own downstream follows its own policy | No effect |
+| `partial` | Executes anyway, treating the failed upstream's output as absent | No effect |
+
+Resolution order is **edge → node → definition → hard default `skip`**. When several
+incoming edges disagree, the **strictest** wins (`abort > skip > partial`). An
+unrecognised policy is treated as `abort`: the failure direction is closed, never
+open.
+
+## 5. Approval nodes and the human in the loop
+
+An `approval` node suspends the run **without holding a thread**. The approval row
+in the database is the single source of truth; the engine wakes the run when a
+decision arrives (a same-JVM event, with a 10-second scanner as backstop), and
+nothing depends on the browser that started the run staying connected. A run can
+therefore sit in `waiting` across a server restart and be approved days later from
+another machine.
+
+```jsonc
+{
+  "key": "approve",
+  "type": "approval",
+  "name": "Confirm cleanup",
+  "position": { "x": 640, "y": 0 },
+  "config": {
+    "title": "Clean up 7-day-old logs",
+    "approverRole": "ADMIN",
+    "timeoutSec": 3600,
+    "onTimeout": "reject",
+    "requireComment": true,
+    "detailTemplate": "Hosts: {{HOSTS}}  Highest: {{PCT}}%"
+  }
+}
+```
+
+- `approverRole` is `ADMIN` or `SUPER_ADMIN`; only those roles see it in
+  `GET /approvals/pending` and can decide it.
+- `onTimeout` is `approve` / `reject` (default) / `fail`.
+- `mode: "human-confirm"` is a lighter variant of the same node — same approval
+  row, same state machine, different defaults.
+
+Decide it with an admin token:
+
+```bash
+curl -s -X POST http://localhost:18080/api/v1/workflow/approvals/$APPROVAL_ID/decision \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"decision":"approved","comment":"checked the list"}'
+```
+
+The node's output is `{decision, comment, decidedBy}`, so a downstream edge can
+gate on `nodes.approve.output.decision == 'approved'`. A rejection fails the node;
+what happens to the rest of the run is decided by the definition-level
+`onRejection` (`abort` by default, or `continue`).
+
+### Why a high-risk script needs an approval ancestor
+
+The risk gate is the same chokepoint every script goes through, and the one legal
+way past a non-LOW assessment is a human approval that is a **topological
+ancestor** of the `script-exec`. A workflow with no `approval` node cannot
+dispatch a HIGH script under any `riskPolicy`. This is what makes the engine safe
+to hand to an on-call rotation: the graph itself, not a habit, decides what needs
+a second pair of eyes.
+
+### What "cancel" actually means
+
+An agent has no cancel message, so an already-dispatched job keeps running on the
+host and its result is discarded. `POST /runs/{runId}/cancel` means **"I am not
+waiting"**, not "it stopped" — the console states this verbatim rather than hiding
+it in a tooltip, and the audit record includes the task ids of the nodes that were
+in flight.
+
+## 6. Watching a run
+
+```bash
+# Run detail: {run, nodeRuns[]} — input, output and variables are parsed objects
+curl -s http://localhost:18080/api/v1/workflow/runs/$RUN_ID \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+`nodeRuns` gives you one row per attempt: `nodeKey`, `nodeType`, `attempt`,
+`status`, `input`, `output`, `errorMessage`, `warningMessage`, `taskId`, and the
+timestamps. `run.variables` is the end-of-wave snapshot.
+
+For live updates, subscribe to the run channel over WebSocket at
+`/ws/workflow/run/{runId}` (the token goes in the `Sec-WebSocket-Protocol`
+header, or as a query parameter). The handshake verifies run ownership — owner or
+administrator, and a missing run or a lookup failure is denied rather than
+revealing whether the run exists. Per-node script output still streams over the
+task-log channel `/ws/task/log/{taskId}`, which is why each `script-exec` node run
+carries a `taskId` you can jump to.
+
+Node statuses you will see: `pending`, `running`, `succeeded`, `failed`,
+`skipped`, `cancelled`, `timeout`, plus `waiting` for a node suspended on approval.
+Run statuses: `pending`, `queued`, `running`, `waiting`, `succeeded`, `failed`,
+`cancelled`, `timeout`, `interrupted`.
+
+<Aside type="note">
+  Restarting the server while a run is `running` marks it
+  `failed (reason=restart_interrupted)` — any jobs already dispatched continue on
+  the hosts, and their results are discarded. Runs that are `waiting` on an
+  approval survive a restart and can be completed afterwards. Resuming
+  interrupted runs is planned, not implemented.
+</Aside>
+
+## 7. Common questions
+
+**My second draft save always returns 409.**
+You are sending `version` where the server expects `baseVersion`. Read the token
+from the previous save response and send that.
+
+**`PARAM_SLOT_MALFORMED` on a slot I did not write.**
+Any `{{...}}` in the script that does not match `^[A-Z][A-Z0-9_]*$` is refused, so a
+literal `{{something}}` in a heredoc or an awk program will trip it. Escape it in
+the shell (`'{{'`), or build the string without braces.
+
+**`PARAM_UNSAFE` on a value that looks harmless.**
+The whitelist is deliberately narrow: no `;`, `|`, `&`, `<`, `>`, `(`, `)`, `$`,
+`{`, `}`, backslash, and nothing longer than 256 characters or containing a
+newline. A path, a version string, a hostname, an IP, a port, a percentage, CJK
+text and text with an apostrophe all pass.
+
+**The `notify` node succeeded but nothing arrived.**
+The node output records `delivered` and `failed` per channel. A missing or
+misconfigured bot channel shows up in `failed` without failing the node — check
+the channel configuration first.
+
+**`WORKFLOW_RISK_BLOCKED` (449) at dispatch time.**
+The rendered script assessed above LOW and there is no approved `approval`
+ancestor. Either lower the script's risk, set `riskPolicy: "allow_medium"` for a
+MEDIUM script, or add an approval node upstream. BANNED commands cannot be waived
+by anything except a human approval.
+
+**Can I run two servers against one database?**
+Not safely. The engine is written for a single executor: the run records the
+instance that started it, and there is no cross-instance lock. Run one server.
+
+**Where is X?**
+Cron and webhook triggers, the `parallel` / `ai-analyze` / `http-request` node
+types, dry-run, replay, the template market, artifact storage, secret injection,
+resume-after-restart, and fan-in variable merging are all on the roadmap and none
+of them are in 1.2.0. The full API surface is listed in
+[Server API](/api-reference/server-api/).

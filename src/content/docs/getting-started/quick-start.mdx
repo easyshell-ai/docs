@@ -1,178 +1,103 @@
 ---
 title: Quick Start
-description: Deploy EasyShell with Docker Compose — no local build required, ready out of the box.
+description: Install EasyShell on a fresh Linux host with one command.
 sidebar:
   order: 2
   badge:
-    text: New
+    text: "2.0"
     variant: tip
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-This guide walks you through deploying a complete EasyShell environment with Docker Compose. All services (Server, Web, MySQL, Redis) are fully containerized — pre-built images are automatically published to [Docker Hub](https://hub.docker.com/u/laolupaojiao) and GHCR via GitHub Actions.
+EasyShell 2.0 installs from the official site with one command. The installer prepares Docker when needed, downloads the verified release bundle, creates the private secrets volume, and starts the stack.
 
-## Prerequisites
+## Install
 
-- **Docker 24+** with Docker Compose v2 (included with Docker Desktop)
-- **Git** — for cloning the repository
-- At least **2 GB RAM** and **10 GB disk space**
+```bash
+curl -fsSL https://easyshell.ai/install.sh | bash
+```
+
+The fixed installer address is **https://easyshell.ai/install.sh**. It forwards to the pinned 2.0 release installer, so the same command works for fresh installs and later updates.
+
+**Requirements:** Ubuntu 22.04/24.04, Debian 12, or Rocky/Alma 9; x86_64 or aarch64; 2 GB RAM; 5 GB free disk; systemd.
 
 <Aside type="tip">
-No need to install Java, Node.js, or Go — all components are provided as Docker images.
+The one-line installer passes `--install-docker` automatically. On supported systems, missing Docker Engine and Compose are installed before the stack starts.
 </Aside>
 
-## Step 1: Clone the Repository
+The release is installed into `~/easyshell`. To choose another directory:
+
+```bash
+curl -fsSL https://easyshell.ai/install.sh | bash -s -- --dir /opt/easyshell
+```
+
+## Open Setup
+
+When the stack is healthy, open:
+
+```text
+http://localhost:18880/setup
+```
+
+Enter the deployment setup token, then create the first account. There is **no default account and no default password**.
+
+The token is generated inside the private `easyshell_secrets` volume. Read it only in a trusted terminal:
+
+```bash
+cd ~/easyshell
+docker compose exec -T -u 0 easyshell-server cat /secrets/setup_token | LESSHISTFILE=/dev/null LESSSECURE=1 less -S
+```
+
+<Aside type="caution">
+Do not paste the setup token into chat, logs, screenshots, or shared terminals. After setup, the token is no longer needed for normal sign-in.
+</Aside>
+
+## Verify
+
+```bash
+cd ~/easyshell
+./install.sh status
+```
+
+All four services should become healthy within a few minutes. The web console is on `18880`; the backend API and database stay on loopback.
+
+## Connect Hosts
+
+Open **Hosts → Add Server** and choose one of these paths:
+
+1. **Manual install** — generate the Agent command for the target host.
+2. **Automatic deployment** — enter SSH credentials and let EasyShell install the Agent.
+3. **Import hosts** — upload a CSV and deploy in bulk.
+
+Agents need a reachable web URL. Set `PROVISION_SERVER_URL` in `~/easyshell/.env`, or set **System → Configuration → server.external-url**, to the address agents should use.
+
+## Configure AI
+
+Open **AI → Providers**, add a model provider, and test the connection. EasyShell supports OpenAI-compatible APIs, Anthropic, Gemini, Ollama, and GitHub Copilot.
+
+The AI workspace uses the same hosts, tasks, security findings, approval gates, and audit trail as the rest of the console.
+
+## Update
+
+```bash
+cd ~/easyshell
+./install.sh update --maintenance-confirmed
+```
+
+Updates are backed up first and keep the database and secrets volumes.
+
+## Build from Source
 
 ```bash
 git clone https://github.com/easyshell-ai/easyshell.git
 cd easyshell
+./install.sh --build
 ```
-
-## Step 2: Configure Environment Variables
-
-Copy the environment template and modify as needed:
-
-```bash
-cp .env.example .env
-```
-
-The defaults work out of the box. Key configuration options:
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `MYSQL_PASSWORD` | `18923ce29fdab04e` | MySQL root password |
-| `SERVER_PORT` | `18080` | Server API port |
-| `WEB_PORT` | `18880` | Web frontend port |
-| `PROVISION_SERVER_URL` | `http://easyshell-server:18080` | Agent connection URL — change to your server's external address when deploying agents |
-
-<Aside type="caution">
-For production, always change `MYSQL_PASSWORD`, `JWT_SECRET`, and `ENCRYPTION_KEY`. Never commit `.env` files to version control.
-</Aside>
-
-## Step 3: Start All Services
-
-```bash
-docker compose up -d
-```
-
-Docker Compose will automatically pull pre-built images and start all four services:
-
-| Service | Image | Port |
-|---------|-------|------|
-| **easyshell-server** | `laolupaojiao/easyshell-server:latest` | `18080` |
-| **easyshell-web** | `laolupaojiao/easyshell-web:latest` | `18880` |
-| **easyshell-mysql** | `mysql:8.0` | `13306` |
-| **easyshell-redis** | `redis:7-alpine` | `16379` |
-
-<Aside type="tip">
-To use GHCR instead of Docker Hub, set in `.env`:
-```
-EASYSHELL_SERVER_IMAGE=ghcr.io/easyshell-ai/easyshell/easyshell-server:latest
-EASYSHELL_WEB_IMAGE=ghcr.io/easyshell-ai/easyshell/easyshell-web:latest
-```
-</Aside>
-
-## Step 4: Verify Services
-
-```bash
-docker compose ps
-```
-
-All services should show `healthy` status within 1–2 minutes. You can also check logs for troubleshooting:
-
-```bash
-docker compose logs -f
-```
-
-## Step 5: Login
-
-Open `http://localhost:18880` in your browser and log in with:
-
-- **Username**: `easyshell`
-- **Password**: `easyshell@changeme`
-
-<Aside type="caution">
-Change the default password immediately after first login.
-</Aside>
-
-## Step 6: Deploy Agents to Managed Hosts
-
-The EasyShell Agent runs on each server you want to manage. There are two ways to deploy:
-
-### Option A: Automatic Deployment (from Web UI)
-
-1. Navigate to **Host Management** in the sidebar
-2. Click **Add Host** → **Install Agent**
-3. Enter the target host's SSH credentials (IP, port, username, password/key)
-4. The server will SSH into the target, upload the correct binary (amd64/arm64), and start the agent
-
-<Aside type="tip">
-Before using automatic deployment, make sure `PROVISION_SERVER_URL` in your `.env` is set to the server's externally reachable address (e.g. `http://your-server-ip:18080`) — agents need this URL to connect back to the server.
-</Aside>
-
-### Option B: Manual Deployment
-
-1. Copy the pre-built binary to the target host:
-
-```bash
-scp easyshell-agent/easyshell-agent-linux-amd64 user@target:/usr/local/bin/easyshell-agent
-```
-
-2. Create the config file `/etc/easyshell/agent.yaml` on the target:
-
-```yaml
-server:
-  url: http://YOUR_EASYSHELL_SERVER:18080
-
-agent:
-  id: ""  # Leave empty to auto-generate from hostname
-
-heartbeat:
-  interval: 30  # seconds
-
-metrics:
-  interval: 60  # seconds
-
-log:
-  level: info
-```
-
-3. Start the agent:
-
-```bash
-chmod +x /usr/local/bin/easyshell-agent
-/usr/local/bin/easyshell-agent --config /etc/easyshell/agent.yaml
-```
-
-<Aside type="tip">
-Pre-built binaries for `linux-amd64` and `linux-arm64` are included in the `easyshell-agent/` directory. No Go toolchain needed unless you want to build from source.
-</Aside>
-
-## Step 7: Configure AI Assistant (Optional)
-
-To enable the AI-powered operations assistant:
-
-1. Navigate to **System Management → AI Settings**
-2. Add your preferred AI model provider (e.g., OpenAI, DeepSeek, or any OpenAI-compatible API)
-3. Configure the API Key and model settings
-4. Test the connection
-
-For detailed AI configuration, see the [AI Configuration guide](/configuration/ai-config/).
-
-## Developer: Build from Source
-
-To build images locally from source instead of using pre-built images, use the development compose file:
-
-```bash
-docker compose -f docker-compose.build.yml up -d
-```
-
-This will build images locally using `Dockerfile.server` and `Dockerfile.web` before starting.
 
 ## What's Next?
 
-- [Core Concepts](/getting-started/concepts/) — Understand the architecture and key terminology
-- [Host Management](/guides/host-management/) — Learn how to manage hosts and clusters
-- [Script Execution](/guides/script-execution/) — Run your first batch script
-- [AI Assistant](/guides/ai-assistant/) — Use AI for intelligent operations
+- [Host security](/guides/host-security/) — review the risk register and evidence workflow
+- [Host management](/guides/host-management/) — clusters, tags, metrics, and Agent lifecycle
+- [AI assistant](/guides/ai-assistant/) — investigate and plan with the operations agent
+- [Workflows](/guides/workflow/) — versioned, approval-gated runbooks

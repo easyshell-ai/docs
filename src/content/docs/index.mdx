@@ -1,9 +1,9 @@
 ---
-title: Welcome to EasyShell
-description: Lightweight server management and intelligent operations platform documentation.
+title: EasyShell Documentation
+description: The operations layer for AI — hosts, inspections, security, approvals and audit.
 template: splash
 hero:
-  tagline: Server-Agent Architecture · Batch Script Execution · Real-time Logs · AI-Powered Ops
+  tagline: The operations layer for AI · Hosts · Inspections · Security · Approvals · Audit
   actions:
     - text: Get Started
       link: /getting-started/quick-start/
@@ -17,16 +17,20 @@ hero:
 import { Card, CardGrid } from '@astrojs/starlight/components';
 
 <CardGrid stagger>
-  <Card title="Batch Execution" icon="rocket">
-    Execute shell scripts across hundreds of hosts simultaneously with real-time log streaming and progress tracking.
+  <Card title="Host Security" icon="approve-check">
+    A risk register with evidence, severity rationale, disposition history and a remediation path — the proof behind every finding.
   </Card>
   <Card title="AI Operations" icon="star">
-    Natural language driven intelligent operations — describe what you need, and the AI assistant handles the rest.
+    Investigate with live fleet context. Turn a goal into scripts, tasks or approval requests without losing the reasoning trail.
   </Card>
-  <Card title="Web Terminal" icon="laptop">
-    Browser-based interactive terminal with full SSH capabilities. No client installation required.
+  <Card title="Multi-host Workspace" icon="laptop">
+    Up to ten hosts side by side for terminal and file work, with batch selection and cross-host transfer.
   </Card>
-  <Card title="Cloud Scripts" icon="open-book">
-    Community-shared operations script library with version control, security scanning, and one-click deployment.
+  <Card title="Workflows & Audit" icon="setting">
+    Versioned runbooks, human approval gates, scheduled inspections and a complete record of what changed.
   </Card>
 </CardGrid>
+
+<p align="center">
+  <img src="/images/dashboard-overview.png" alt="EasyShell operations dashboard with fleet health, risk, tasks and approvals" width="92%" />
+</p>

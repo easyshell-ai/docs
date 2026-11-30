@@ -27,15 +27,12 @@ docker compose version
 ## 快速部署
 
 ```bash
-git clone https://github.com/easyshell-ai/easyshell.git
-cd easyshell
-cp .env.example .env      # 按需修改
-docker compose up -d
+curl -fsSL https://easyshell.ai/install.sh | bash
 ```
 
-无需本地构建 —— 预构建镜像会自动从 [Docker Hub](https://hub.docker.com/u/laolupaojiao) 拉取。
+官方安装器会自动准备 Docker、下载并校验 2.0 发布包、创建私有密钥卷，并在 `~/easyshell` 中启动整套服务。无需本地构建。
 
-访问 `http://localhost:18880`，使用 `easyshell` / `easyshell@changeme` 登录。
+访问 `http://localhost:18880/setup`，输入私有密钥卷中的设置令牌并创建第一个账号。EasyShell 没有默认账号或密码。
 
 ## 服务架构
 
@@ -55,35 +52,24 @@ docker compose up -d
 `.env.example` 包含所有可配置项，复制为 `.env` 后修改：
 
 ```bash
-# MySQL
-MYSQL_PASSWORD=18923ce29fdab04e
+# MySQL / Redis
 MYSQL_DATABASE=easyshell
 MYSQL_PORT=13306
-
-# Redis
 REDIS_PORT=16379
 
-# Server
+# Server / Web
 SERVER_PORT=18080
-JAVA_OPTS=-Xms256m -Xmx512m
-
-# Agent 连接地址（部署 Agent 时改为服务器外部可达 IP）
-# PROVISION_SERVER_URL=http://your-server-ip:18080
-
-# Web
 WEB_PORT=18880
 
-# 安全配置（生产环境务必修改！）
-# JWT_SECRET=your-production-jwt-secret-key-must-be-at-least-64-characters-long-change-me
-# ENCRYPTION_KEY=your-production-aes256-key!!
+# Agent 回调地址（接入 Agent 前设置为可访问的 Web 地址）
+# PROVISION_SERVER_URL=https://shell.example.com
 
-# Docker 镜像源（默认 Docker Hub，取消注释切换到 GHCR）
-# EASYSHELL_SERVER_IMAGE=ghcr.io/easyshell-ai/easyshell/easyshell-server:latest
-# EASYSHELL_WEB_IMAGE=ghcr.io/easyshell-ai/easyshell/easyshell-web:latest
+# 密钥由安装器生成到私有 easyshell_secrets 卷中。
+# 不要把 .env 或文档中的示例密钥提交到版本库。
 ```
 
 <Aside type="caution">
-  切勿将 `.env` 文件提交到版本控制。在生产环境中务必修改 `MYSQL_PASSWORD`、`JWT_SECRET` 和 `ENCRYPTION_KEY`。
+  切勿将 `.env` 文件提交到版本控制。2.0 安装器会把数据库、JWT 与加密密钥生成到私有 `easyshell_secrets` 卷中，不要用文档示例替换。
 </Aside>
 
 ## 验证服务

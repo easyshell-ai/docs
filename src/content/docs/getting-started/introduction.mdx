@@ -1,47 +1,49 @@
 ---
 title: Introduction
-description: Learn what EasyShell is and how it simplifies server management and operations.
+description: EasyShell is the operations layer for AI — hosts, context, inspections, security and approvals in one workspace.
 sidebar:
   order: 1
 ---
 
-EasyShell is a lightweight server management and intelligent operations platform designed for DevOps engineers, system administrators, and SREs who need to manage fleets of servers efficiently.
+**The operations layer for AI.** EasyShell gives an AI agent a real operations surface — hosts, scripts, clusters, inspections, security findings, approvals and the memory of what happened — and gives humans the controls to trust it.
 
 ## What is EasyShell?
 
-EasyShell provides a centralized web interface to manage, monitor, and operate servers at scale. It uses a **Server-Agent architecture** where a central management server coordinates lightweight agents deployed on target hosts.
+EasyShell is an AI-native operations workspace. A central server coordinates lightweight Go agents on managed hosts. The web console exposes the fleet to both humans and AI through the same REST API, risk engine, approval path and audit trail.
 
-The platform combines traditional operations tools with modern AI capabilities, enabling both manual and AI-assisted server management workflows.
+The product is designed around one idea: **AI is the operator; humans keep the decisions.** The agent can read host context, investigate a signal, write or select a runbook, prepare an execution, and preserve the evidence. High-risk actions still pass through classification, approval and audit.
 
-## Key Features
+## What the workspace contains
 
-- **Host Management** — Register, organize, and monitor servers with real-time health metrics, cluster grouping, batch import, and SSH key authentication
-- **Batch Script Execution** — Execute shell scripts across multiple hosts simultaneously with parameter templates and scheduling
-- **Real-time Log Streaming** — WebSocket-based live log output with full-text search and filtering
-- **AI Operations Assistant** — Natural language interface for common operations tasks, powered by Spring AI, with DAG workflow orchestration
-- **AI Script Workbench** — Full-page AI-assisted script authoring workbench
-- **Web Terminal** — Browser-based interactive SSH terminal with built-in file manager and file upload/download
-- **Bot Channels** — Interact with the AI assistant through Telegram, Discord, DingTalk, Feishu, Slack, or WeCom
-- **Security Controls** — Dangerous command interception, approval workflows, and comprehensive audit trails
-## Architecture Overview
+- **Host security** — a risk register with host generation, evidence, severity rationale, disposition history, references and remediation plans.
+- **AI operations** — conversational investigation grounded in live fleet context, with plans that become scripts, tasks or approval requests.
+- **Host management** — identity, tags, clusters, heartbeat and CPU/memory/disk trends.
+- **Multi-host workspace** — terminal and file panes for up to ten hosts, with batch selection and cross-host transfer.
+- **Scripts and tasks** — reusable scripts, fleet-wide execution, streaming output and explicit failure states.
+- **Workflows** — versioned runbooks with conditions, AI analysis, human approval gates and an auditable run history.
+- **AI inspections** — scheduled checks that produce reports and next actions.
+- **Audit trail** — every login, execution, approval, security disposition and configuration change.
 
-EasyShell consists of three main components:
+## Architecture
 
 | Component | Technology | Role |
 |-----------|-----------|------|
-| **Server** | Java 17 + Spring Boot 3.5 | Central management, API, business logic |
-| **Agent** | Go 1.24 | Lightweight host-side agent, script execution |
-| **Web** | React 19 + Vite 7 + Ant Design 6 | Web frontend, dashboards, terminal |
+| **Server** | Java 17 + Spring Boot 4.1 | Central API, risk engine, approvals, audit, AI orchestration |
+| **Agent** | Go 1.26 | Lightweight host-side execution and telemetry |
+| **Web** | React 19 + Vite 8 + Ant Design 6 | Operator console and AI workspace |
+| **MCP** | Node.js | Exposes EasyShell tools to external AI clients |
+| **Data** | MySQL 8.0 + Redis 7 | Persistence, cache and task coordination |
 
-The server communicates with agents via HTTP for registration and heartbeats, and WebSocket for real-time script execution and log streaming.
+The server communicates with agents over HTTP for registration and heartbeats and WebSocket for terminal, file and live execution channels.
 
-## Who is EasyShell For?
+## Who is EasyShell for?
 
-- **DevOps Engineers** managing infrastructure across multiple environments
-- **System Administrators** who need batch operations capabilities
-- **SREs** looking for an integrated operations platform with AI assistance
-- **Small to Medium Teams** that want a self-hosted, open-source alternative to commercial operations platforms
+- Teams that want AI to do real operations work, not just summarize dashboards.
+- SREs and platform engineers who need evidence, approvals and an audit trail around automation.
+- Teams already using an AI client through MCP and looking for a governed operations backend.
 
 ## Next Steps
 
-Ready to get started? Head to the [Quick Start](/getting-started/quick-start/) guide to have EasyShell running in 5 minutes.
+- [Quick Start](/getting-started/quick-start/) — install with one command
+- [Host security](/guides/host-security/) — see the risk register and evidence model
+- [AI assistant](/guides/ai-assistant/) — work with the operations agent
