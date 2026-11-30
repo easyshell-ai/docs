@@ -22,8 +22,15 @@ All notable changes to EasyShell are documented here. This project follows [Sema
 - The workflow screenshot shows a versioned release DAG with an approval gate and health-check branch.
 
 ### Fixed
-- The AI master switch is visible on the AI providers page, and chat, embeddings and connection tests explain when AI is disabled.
+- The AI master switch is visible on the AI providers page and defaults to on for new installations; an explicit saved `false` still wins.
+- Opening AI chat without a usable configuration now shows why chat is unavailable and links directly to AI providers. Sending stays disabled until a default chat model is ready.
+- Legacy provider slots and the legacy global default are hidden from normal settings and search. The compatibility page still reads and writes them.
+- Saved model defaults are validated. References to disabled, missing or archived models are flagged and can be cleared instead of producing false readiness.
 - Advanced settings no longer duplicate the embedding choice, and diagnostics/retired entries are hidden.
+- Long-conversation compaction is editable under Advanced → Long conversations; recovery and summarizer internals stay hidden.
+- Catalog defaults now match runtime defaults for planning, synthesis, context budgeting, SOP confidence and background tasks.
+- The plan failure strategy now offers the documented `ask_user`, `retry`, `skip` and `abort` choices; `skip` bypasses retries and `retry` continues after retries.
+- Memory and SOP settings route correctly from search, and agent model overrides use connection names and model catalogs.
 - The approval confirm button is readable in both light and dark themes.
 
 ## v2.0.0
