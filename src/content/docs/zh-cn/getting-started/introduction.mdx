@@ -1,11 +1,11 @@
 ---
 title: 简介
-description: EasyShell 是 AI 的运维层——主机、上下文、巡检、安全与审批集中在一个工作台。
+description: EasyShell 是面向服务器、脚本与事故的 AI 原生运维 Agent。
 sidebar:
   order: 1
 ---
 
-**AI 的运维层。** EasyShell 为 AI Agent 提供真正的运维工作面——主机、脚本、集群、巡检、安全发现、审批与历史记录，同时为人类保留信任所需的控制。
+**AI 原生运维 Agent。** EasyShell 为 AI Agent 提供真正的运维工作面——主机、脚本、集群、巡检、安全发现、审批与历史记录，同时为人类保留信任所需的控制。
 
 ## 什么是 EasyShell？
 
@@ -31,7 +31,6 @@ EasyShell 是 AI 原生的运维工作台。中心服务器协调部署在受管
 | **Server** | Java 17 + Spring Boot 4.1 | 中心 API、风险引擎、审批、审计、AI 编排 |
 | **Agent** | Go 1.26 | 轻量主机端执行与遥测 |
 | **Web** | React 19 + Vite 8 + Ant Design 6 | 运维控制台与 AI 工作台 |
-| **MCP** | Node.js | 把 EasyShell 工具暴露给外部 AI 客户端 |
 | **数据** | MySQL 8.0 + Redis 7 | 持久化、缓存与任务协调 |
 
 Server 通过 HTTP 与 Agent 进行注册和心跳通信，通过 WebSocket 提供终端、文件与实时执行通道。
@@ -40,7 +39,6 @@ Server 通过 HTTP 与 Agent 进行注册和心跳通信，通过 WebSocket 提�
 
 - 希望 AI 真正执行运维工作，而不只是总结仪表盘的团队。
 - 需要在自动化周围保留证据、审批与审计的 SRE 和平台工程师。
-- 已经通过 MCP 使用 AI 客户端，并希望有受治理运维后端的团队。
 
 ## 下一步
 

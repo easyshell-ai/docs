@@ -1,11 +1,11 @@
 ---
 title: Introduction
-description: EasyShell is the operations layer for AI — hosts, context, inspections, security and approvals in one workspace.
+description: EasyShell is the AI-native operations agent for servers, scripts, and incidents.
 sidebar:
   order: 1
 ---
 
-**The operations layer for AI.** EasyShell gives an AI agent a real operations surface — hosts, scripts, clusters, inspections, security findings, approvals and the memory of what happened — and gives humans the controls to trust it.
+**The AI-native operations agent.** EasyShell gives an AI agent a real operations surface — hosts, scripts, clusters, inspections, security findings, approvals and the memory of what happened — and gives humans the controls to trust it.
 
 ## What is EasyShell?
 
@@ -31,7 +31,6 @@ The product is designed around one idea: **AI is the operator; humans keep the d
 | **Server** | Java 17 + Spring Boot 4.1 | Central API, risk engine, approvals, audit, AI orchestration |
 | **Agent** | Go 1.26 | Lightweight host-side execution and telemetry |
 | **Web** | React 19 + Vite 8 + Ant Design 6 | Operator console and AI workspace |
-| **MCP** | Node.js | Exposes EasyShell tools to external AI clients |
 | **Data** | MySQL 8.0 + Redis 7 | Persistence, cache and task coordination |
 
 The server communicates with agents over HTTP for registration and heartbeats and WebSocket for terminal, file and live execution channels.
@@ -40,7 +39,6 @@ The server communicates with agents over HTTP for registration and heartbeats an
 
 - Teams that want AI to do real operations work, not just summarize dashboards.
 - SREs and platform engineers who need evidence, approvals and an audit trail around automation.
-- Teams already using an AI client through MCP and looking for a governed operations backend.
 
 ## Next Steps
 
