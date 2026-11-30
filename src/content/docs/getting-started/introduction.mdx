@@ -1,17 +1,17 @@
 ---
 title: Introduction
-description: EasyShell is the AI-native operations agent for servers, scripts, and incidents.
+description: EasyShell is an open-source, self-hosted AI workspace for server operations.
 sidebar:
   order: 1
 ---
 
-**The AI-native operations agent.** EasyShell gives an AI agent a real operations surface — hosts, scripts, clusters, inspections, security findings, approvals and the memory of what happened — and gives humans the controls to trust it.
+**EasyShell is an open-source, self-hosted AI workspace for server operations.** Start an investigation in AI chat and refer back to inspection results, reusable scripts, and task history when the next issue comes up.
 
 ## What is EasyShell?
 
-EasyShell is an AI-native operations workspace. A central server coordinates lightweight Go agents on managed hosts. The web console exposes the fleet to both humans and AI through the same REST API, risk engine, approval path and audit trail.
+A central server coordinates lightweight Go host agents for execution and telemetry. The AI assistant runs on the server and works with host context. Operators can also use the web console directly.
 
-The product is designed around one idea: **AI is the operator; humans keep the decisions.** The agent can read host context, investigate a signal, write or select a runbook, prepare an execution, and preserve the evidence. High-risk actions still pass through classification, approval and audit.
+The assistant can investigate a signal and propose a script or task. Script dispatch is risk-classified, and confirmation depends on the action and configured policy. Workflows can also include explicit human approval steps. Task results and approval records provide a starting point for the next on-call engineer.
 
 ## What the workspace contains
 
@@ -22,7 +22,7 @@ The product is designed around one idea: **AI is the operator; humans keep the d
 - **Scripts and tasks** — reusable scripts, fleet-wide execution, streaming output and explicit failure states.
 - **Workflows** — versioned runbooks with conditions, AI analysis, human approval gates and an auditable run history.
 - **AI inspections** — scheduled checks that produce reports and next actions.
-- **Audit trail** — every login, execution, approval, security disposition and configuration change.
+- **Audit trail** — track events such as logins, task dispatches, approvals, security dispositions, and configuration changes.
 
 ## Architecture
 
@@ -37,11 +37,11 @@ The server communicates with agents over HTTP for registration and heartbeats an
 
 ## Who is EasyShell for?
 
-- Teams that want AI to do real operations work, not just summarize dashboards.
+- On-call and DevOps teams managing multiple Linux servers.
 - SREs and platform engineers who need evidence, approvals and an audit trail around automation.
 
 ## Next Steps
 
 - [Quick Start](/getting-started/quick-start/) — install with one command
 - [Host security](/guides/host-security/) — see the risk register and evidence model
-- [AI assistant](/guides/ai-assistant/) — work with the operations agent
+- [AI assistant](/guides/ai-assistant/) — start an investigation in chat
