@@ -18,9 +18,9 @@ EasyShell 2.0 通过官网一行命令安装。安装器会自动准备 Docker�
 curl -fsSL https://easyshell.ai/install.sh | bash
 ```
 
-固定安装地址是 **https://easyshell.ai/install.sh**。它固定使用 2.0 发布包，并在安装前校验 SHA-256。
+固定安装地址是 **https://easyshell.ai/install.sh**。它会解析最新的稳定 2.x 版本，并在安装前校验 SHA-256。重复运行会自动发现现有实例，并提供更新、状态、卸载或退出选项。
 
-**环境要求：** Ubuntu 22.04/24.04、Debian 12 或 Rocky/Alma 9；x86_64 或 aarch64；2 GB 内存；5 GB 可用磁盘；systemd。
+**环境要求：** Ubuntu 20.04–24.04、Debian 11/12、Rocky/Alma/RHEL 8/9、Fedora、openSUSE、Alpine 或 Arch；x86_64 或 aarch64；2 GB 内存；5 GB 可用磁盘；systemd 或 OpenRC。
 
 <Aside type="tip">
 官网一行安装会自动启用 Docker 准备。在受支持的系统中，缺少 Docker Engine 和 Compose 时会先自动安装。
@@ -56,8 +56,7 @@ docker compose exec -T -u 0 easyshell-server cat /secrets/setup_token | LESSHIST
 ## 验证
 
 ```bash
-cd ~/easyshell
-./install.sh status
+~/easyshell/install.sh status
 ```
 
 四个服务应在几分钟内变为健康状态。Web 控制台端口为 `18880`，后端 API、MySQL 与 Redis 保持在本机回环地址。

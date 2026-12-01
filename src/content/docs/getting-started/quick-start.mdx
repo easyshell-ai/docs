@@ -18,9 +18,9 @@ EasyShell 2.0 installs from the official site with one command. The installer pr
 curl -fsSL https://easyshell.ai/install.sh | bash
 ```
 
-The fixed installer address is **https://easyshell.ai/install.sh**. It pins the 2.0 release bundle and verifies its SHA-256 checksum before installing.
+The fixed installer address is **https://easyshell.ai/install.sh**. It resolves the latest stable 2.x release and verifies its SHA-256 checksum before installing. Re-running it detects an existing instance and offers Update, Status, Uninstall, or Exit.
 
-**Requirements:** Ubuntu 22.04/24.04, Debian 12, or Rocky/Alma 9; x86_64 or aarch64; 2 GB RAM; 5 GB free disk; systemd.
+**Requirements:** Ubuntu 20.04–24.04, Debian 11/12, Rocky/Alma/RHEL 8/9, Fedora, openSUSE, Alpine, or Arch; x86_64 or aarch64; 2 GB RAM; 5 GB free disk; systemd or OpenRC.
 
 <Aside type="tip">
 The official one-line installer enables Docker setup automatically. On supported systems, missing Docker Engine and Compose are installed before the stack starts.
@@ -56,8 +56,7 @@ Do not paste the setup token into chat, logs, screenshots, or shared terminals. 
 ## Verify
 
 ```bash
-cd ~/easyshell
-./install.sh status
+~/easyshell/install.sh status
 ```
 
 All four services should become healthy within a few minutes. The web console is on `18880`; the backend API and database stay on loopback.
